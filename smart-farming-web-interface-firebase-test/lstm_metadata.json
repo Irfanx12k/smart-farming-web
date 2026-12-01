@@ -1,0 +1,18 @@
+{
+    "model": "LSTM",
+    "features": [
+        "soil",
+        "temperature",
+        "humidity",
+        "day_index",
+        "hour"
+    ],
+    "target": "maturity",
+    "lookback": 21,
+    "horizon": 12,
+    "forecastDays": 4,
+    "observationsPerDay": 3,
+    "source": "Firebase realtime sensor + CNN",
+    "trainingRecords": 768,
+    "sequenceCount": 736
+}
