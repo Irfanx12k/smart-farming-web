@@ -1,5 +1,4 @@
-const DATABASE_URL =
-    "https://selada-a9428-default-rtdb.asia-southeast1.firebasedatabase.app";
+const DATABASE_URL ="https://selada-a9428-default-rtdb.asia-southeast1.firebasedatabase.app/";
 
 const button = document.getElementById("testButton");
 const result = document.getElementById("result");
