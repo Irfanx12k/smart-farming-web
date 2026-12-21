@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Database Manager - Smart Farming</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+  <link rel="stylesheet" href="style.css">
+  <style>
+    .db-wrap{max-width:1050px;margin:0 auto}
+    .db-note{padding:14px 16px;border-radius:12px;background:#eff6ff;color:#1e40af;margin:18px 0;line-height:1.6}
+    .db-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+    .db-field{display:flex;flex-direction:column;gap:7px}
+    .db-field label{font-weight:600;font-size:14px}
+    .db-field input,.db-field select{width:100%;padding:12px 13px;border:1px solid #d1d5db;border-radius:9px;font:inherit;background:#fff;color:#111827}
+    .db-field small{color:#6b7280;font-size:12px}
+    .db-actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:22px}
+    .db-submit{border:0;border-radius:9px;padding:13px 20px;background:#16834a;color:#fff;font-weight:700;cursor:pointer}
+    .db-submit:disabled{opacity:.6;cursor:wait}
+    .db-reset{border:1px solid #d1d5db;border-radius:9px;padding:12px 18px;background:#fff;cursor:pointer}
+    #dbMessage{margin-top:15px;font-weight:600}
+    #dbMessage.success{color:#15803d} #dbMessage.error{color:#b91c1c} #dbMessage.loading{color:#1d4ed8}
+    .db-meta{font-size:13px;color:#64748b;margin-top:10px}
+    @media(max-width:650px){.db-form{grid-template-columns:1fr}}
+  </style>
+</head>
+<body>
+<div class="app-container">
+  <aside class="sidebar">
+    <div class="sidebar-logo">
+      <div class="logo-icon"><i class="fa-solid fa-leaf"></i></div>
+      <div><h2>Smart Farming</h2><span>Monitoring System</span></div>
+    </div>
+    <nav class="sidebar-menu">
+      <a href="index.html" class="menu-item"><i class="fa-solid fa-house"></i><span>Dashboard</span></a>
+      <a href="monitoring.html" class="menu-item"><i class="fa-solid fa-chart-line"></i><span>Monitoring</span></a>
+      <a href="cnn.html" class="menu-item"><i class="fa-solid fa-camera"></i><span>CNN</span></a>
+      <a href="lstm.html" class="menu-item"><i class="fa-solid fa-brain"></i><span>LSTM</span></a>
+      <a href="history.html" class="menu-item"><i class="fa-solid fa-clock-rotate-left"></i><span>History</span></a>
+      <a href="setting.html" class="menu-item"><i class="fa-solid fa-gear"></i><span>Pengaturan</span></a>
+    </nav>
+    <div class="sidebar-footer"><div class="system-status"><span class="status-dot"></span><span>Database Manager</span></div></div>
+  </aside>
+  <main class="main-content">
+    <header class="top-header">
+      <div><h1><i class="fa-solid fa-database"></i> Database Manager</h1><p>Input data monitoring secara manual ke Firebase History.</p></div>
+    </header>
+    <div class="db-wrap">
+      <section class="setting-section">
+        <div class="setting-section-header">
+          <div class="setting-section-icon soil"><i class="fa-solid fa-keyboard"></i></div>
+          <div><h2>Tambah Data History Manual</h2><p>Isi nilai pengamatan, lalu simpan sebagai catatan baru.</p></div>
+        </div>
+        <div class="db-note"><strong><i class="fa-solid fa-circle-info"></i> Mode aman untuk data sensor:</strong>
+          Data yang dimasukkan di halaman ini hanya ditambahkan ke <code>/history</code>.
+          Node <code>/current</code> milik ESP32 tidak akan dibaca, ditimpa, atau diubah oleh formulir ini.
+        </div>
+        <form id="manualHistoryForm">
+          <div class="db-form">
+            <div class="db-field"><label for="manualDate">Tanggal pengamatan</label><input id="manualDate" type="date" required></div>
+            <div class="db-field"><label for="manualTime">Waktu pengamatan</label><input id="manualTime" type="time" step="1" required></div>
+            <div class="db-field"><label for="manualTemperature">Suhu udara (°C)</label><input id="manualTemperature" type="number" min="-40" max="80" step="0.1" placeholder="Contoh: 28.5" required></div>
+            <div class="db-field"><label for="manualHumidity">Kelembapan udara (%)</label><input id="manualHumidity" type="number" min="0" max="100" step="0.1" placeholder="Contoh: 65" required></div>
+            <div class="db-field"><label for="manualSoil">Kelembapan tanah (%)</label><input id="manualSoil" type="number" min="0" max="100" step="1" placeholder="Contoh: 72" required></div>
+            <div class="db-field"><label for="manualSoilRaw">Soil Raw (ADC)</label><input id="manualSoilRaw" type="number" min="0" max="4095" step="1" placeholder="Contoh: 1800" required></div>
+            <div class="db-field"><label for="manualPump">Status pompa</label><select id="manualPump" required><option value="false">MATI (OFF)</option><option value="true">MENYALA (ON)</option></select></div>
+          </div>
+          <div class="db-actions">
+            <button class="db-submit" id="manualSaveButton" type="submit"><i class="fa-solid fa-cloud-arrow-up"></i> SIMPAN KE FIREBASE HISTORY</button>
+            <button class="db-reset" type="reset">Bersihkan Form</button>
+            <a class="db-reset" href="history.html" style="text-decoration:none">Lihat History</a>
+          </div>
+          <p id="dbMessage" role="status" aria-live="polite"></p>
+          <p class="db-meta">Sumber data akan diberi label <code>manual</code>. Data ESP32 yang tersimpan di History tidak akan dihapus.</p>
+        </form>
+      </section>
+    </div>
+  </main>
+</div>
+<script src="javascript/database-manager.js"></script>
+</body>
+</html>
