@@ -27,10 +27,12 @@ LSTM_URL = DATABASE_URL + "/lstm/latest.json"
 LOOKBACK = 21
 OBSERVATIONS_PER_DAY = 3
 
-MODEL_PATH = "lstm_model.keras"
-X_SCALER_PATH = "lstm_x_scaler.pkl"
-Y_SCALER_PATH = "lstm_y_scaler.pkl"
-META_PATH = "lstm_metadata.json"
+BASE_DIR = Path(__file__).resolve().parent.parent
+
+MODEL_PATH = BASE_DIR / "lstm_model.keras"
+X_SCALER_PATH = BASE_DIR / "lstm_x_scaler.pkl"
+Y_SCALER_PATH = BASE_DIR / "lstm_y_scaler.pkl"
+META_PATH = BASE_DIR / "lstm_metadata.json"
 
 
 # ============================================================
