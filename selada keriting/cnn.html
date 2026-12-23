@@ -216,6 +216,27 @@
 
 
 
+
+<section class="monitor-panel" style="margin-top:20px;">
+<details>
+  <summary style="cursor:pointer;font-weight:700;padding:4px 0;">Pengukuran Tanaman <span style="font-size:12px;font-weight:500;opacity:.7;">(Opsional — buka jika diperlukan)</span></summary>
+  <div class="monitor-panel-header" style="margin-top:12px;">
+    <div><p>Gunakan bagian ini jika ingin memeriksa atau mengoreksi evaluasi perkembangan berdasarkan ukuran aktual. Jika dikosongkan, analisis foto tetap berjalan tanpa perbandingan tinggi dan lebar manual.</p></div>
+  </div>
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;padding:16px 0;">
+    <div>
+      <label for="manualPlantHeight" style="display:block;margin-bottom:7px;font-weight:600;">Tinggi tanaman aktual (cm)</label>
+      <input id="manualPlantHeight" type="number" min="0.1" step="0.1" placeholder="Contoh: 8.5" style="width:100%;padding:12px;border:1px solid var(--border-color,#ddd);border-radius:8px;">
+    </div>
+    <div>
+      <label for="manualLeafWidth" style="display:block;margin-bottom:7px;font-weight:600;">Lebar daun aktual (cm)</label>
+      <input id="manualLeafWidth" type="number" min="0.1" step="0.1" placeholder="Contoh: 5.2" style="width:100%;padding:12px;border:1px solid var(--border-color,#ddd);border-radius:8px;">
+    </div>
+  </div>
+  <p style="font-size:12px;opacity:.75;margin:0 0 12px;">Isi kedua ukuran jika ingin membandingkan dengan pengamatan sebelumnya. Pengukuran otomatis dari foto menghasilkan ukuran dalam piksel, bukan cm.</p>
+</details>
+</section>
+
 <section class="monitor-panel" style="margin-top:20px;">
 <div class="monitor-panel-header">
 <div><h2>Hasil Analisis Tanaman</h2><p>Pengukuran lebar daun dan status kesiapan panen dari foto yang dipilih.</p></div>
