@@ -1,15 +1,16 @@
 // ============================================================
 // SMART FARMING - ANALISIS CITRA SELADA
 // Fungsi setara alur pada AgriAI Lettuce:
-// upload/capture -> segmentasi warna -> lebar daun -> kematangan
-// -> indikasi hama/penyakit -> simpan riwayat Firebase.
-// Catatan: analisis warna/bentuk adalah estimasi visual, bukan
-// diagnosis penyakit dan bukan prediksi CNN terlatih.
+// upload/capture -> segmentasi warna -> fitur citra -> pengukuran aktual
+// -> perbandingan perkembangan antar-pengamatan -> simpan Firebase.
+// Catatan: fase saat ini merupakan estimasi berbasis aturan perkembangan,
+// bukan klasifikasi CNN terlatih atau diagnosis biologis.
 // ============================================================
 
 const DATABASE_URL = "https://selada-a9428-default-rtdb.asia-southeast1.firebasedatabase.app";
 const CNN_HISTORY_URL = DATABASE_URL + "/cnn_history.json";
 const CURRENT_URL = DATABASE_URL + "/current.json";
+const GROWTH_HISTORY_URL = CNN_HISTORY_URL + "?orderBy=%22timestamp%22&limitToLast=30";
 
 // Kalibrasi awal mengikuti implementasi lama. Untuk ukuran cm akurat,
 // foto harus memuat objek referensi/kalibrasi dengan ukuran diketahui.
@@ -185,11 +186,12 @@ function renderAnalysis(result, imageData, source) {
             <span>${escapeHTML(item.name)} (${item.pct.toFixed(1)}% area • ${escapeHTML(item.level)})</span>
             <strong>${escapeHTML(item.note)}</strong>
         </div>`).join("");
-    const classes = [
-        ["Masa Pertumbuhan", result.classScores[0]],
-        ["Mendekati Panen", result.classScores[1]],
-        ["Siap Panen", result.classScores[2]]
-    ];
+    const growth = result.growth || {};
+    const growthText = growth.comparisonAvailable
+        ? `Tinggi tanaman: ${growth.heightDeltaPct >= 0 ? "+" : ""}${growth.heightDeltaPct.toFixed(1)}%; lebar daun: ${growth.widthDeltaPct >= 0 ? "+" : ""}${growth.widthDeltaPct.toFixed(1)}% dibanding pengukuran sebelumnya.`
+        : (growth.skipped
+            ? "Perbandingan dimensi dilewati karena pengukuran manual tidak diisi."
+            : "Data ini menjadi pengukuran dasar. Pengukuran berikutnya dapat dibandingkan jika pengukuran manual digunakan.");
     box.innerHTML = `
       <div class="cnn-result-card">
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;width:100%;">
@@ -197,24 +199,24 @@ function renderAnalysis(result, imageData, source) {
           <div><p style="margin:0 0 8px;">Segmentasi daun</p><img class="cnn-result-image" src="${result.segmentation}" alt="Hasil segmentasi warna daun"></div>
         </div>
         <div class="cnn-result-info" style="margin-top:16px;">
-          <div class="cnn-result-item"><span>Lebar daun terukur</span><strong>${result.leafWidthCm.toFixed(2)} cm</strong></div>
+          <div class="cnn-result-item"><span>Tinggi tanaman aktual</span><strong>${Number.isFinite(result.manualHeightCm) ? result.manualHeightCm.toFixed(2) + " cm" : "Tidak diisi (opsional)"}</strong></div>
+          <div class="cnn-result-item"><span>Lebar daun aktual</span><strong>${Number.isFinite(result.manualLeafWidthCm) ? result.manualLeafWidthCm.toFixed(2) + " cm" : "Tidak diisi (opsional)"}</strong></div>
+          <div class="cnn-result-item"><span>Lebar area daun pada foto</span><strong>${result.leafWidthPixels} piksel</strong></div>
+          <div class="cnn-result-item"><span>Tinggi area daun pada foto</span><strong>${result.leafHeightPixels} piksel</strong></div>
           <div class="cnn-result-item"><span>Area daun tersegmentasi</span><strong>${result.leafAreaRatio.toFixed(1)}%</strong></div>
-          <div class="cnn-result-item"><span>Fase pertumbuhan (estimasi)</span><strong>${escapeHTML(result.phase)}</strong></div>
-          <div class="cnn-result-item"><span>Tingkat kematangan (estimasi)</span><strong>${result.maturity.toFixed(1)}%</strong></div>
-          <div class="cnn-result-item"><span>Status panen</span><strong>${result.harvestReady ? "SIAP PANEN (indikasi)" : "BELUM SIAP PANEN"}</strong></div>
+          <div class="cnn-result-item"><span>Estimasi fase perkembangan</span><strong>${escapeHTML(result.phase)}</strong></div>
+          <div class="cnn-result-item"><span>Perbandingan dengan pengukuran sebelumnya</span><strong>${escapeHTML(growthText)}</strong></div>
+          <div class="cnn-result-item"><span>Alasan evaluasi</span><strong>${escapeHTML(result.phaseReason || "Belum ada riwayat pembanding.")}</strong></div>
+          <div class="cnn-result-item"><span>Status kesiapan panen</span><strong>${escapeHTML(result.harvestAssessment || "Belum dapat dipastikan")}</strong></div>
           <div class="cnn-result-item"><span>Sumber foto</span><strong>${escapeHTML(source)}</strong></div>
-          <div class="cnn-result-item"><span>Confidence CNN</span><strong>Tidak tersedia — model terlatih belum dipasang</strong></div>
-        </div>
-        <div style="margin-top:14px;">
-          <h3 style="margin-bottom:10px;">Distribusi estimasi fase</h3>
-          ${classes.map(([name, value]) => `<div style="margin:9px 0;"><div style="display:flex;justify-content:space-between;gap:10px;"><span>${name}</span><strong>${value.toFixed(1)}%</strong></div><div style="height:8px;background:rgba(128,128,128,.22);border-radius:20px;overflow:hidden;"><div style="height:100%;width:${value}%;background:var(--primary-color,#8b5cf6);border-radius:20px;"></div></div></div>`).join("")}
+          <div class="cnn-result-item"><span>Status model CNN</span><strong>Belum dilatih untuk tiga kelas; evaluasi ini memakai pengukuran citra dan perubahan dimensi.</strong></div>
         </div>
         <div style="margin-top:16px;">
-          <h3 style="margin-bottom:8px;">Deteksi indikasi hama & penyakit</h3>
+          <h3 style="margin-bottom:8px;">Deteksi indikasi visual daun</h3>
           ${diseases}
-          <p style="font-size:12px;opacity:.75;margin-top:10px;">Analisis berdasarkan warna dan bentuk citra; bukan diagnosis pasti. Bayangan, pencahayaan, varietas, dan latar belakang dapat memengaruhi hasil.</p>
+          <p style="font-size:12px;opacity:.75;margin-top:10px;">Analisis warna dan bentuk merupakan indikasi awal, bukan diagnosis pasti. Pencahayaan, bayangan, jarak kamera, dan latar belakang dapat memengaruhi hasil.</p>
         </div>
-        <p style="font-size:12px;opacity:.75;margin-top:12px;">Catatan pengukuran: ${CALIBRATION_PX_PER_CM} piksel = 1 cm (kalibrasi awal). Hasil cm belum akurat secara fisik tanpa objek referensi ukuran pada bidang foto yang sama.</p>
+        <p style="font-size:12px;opacity:.75;margin-top:12px;">Catatan: pengukuran manual bersifat opsional. Jika tidak diisi, analisis citra tetap berjalan tetapi perbandingan pertumbuhan berdasarkan tinggi dan lebar aktual dilewati. Pengukuran piksel bukan ukuran cm yang terkalibrasi.</p>
       </div>`;
 }
 function renderPhotoCard(record) {
@@ -231,13 +233,90 @@ function renderPhotoCard(record) {
         <div class="photo-info-head"><strong>Hasil Analisis Tanaman</strong><span>${timestamp}</span></div>
         <div class="cnn-result-box"><span>FASE PERTUMBUHAN</span><strong>${escapeHTML(record.phase || "--")}</strong><small>Status: ${record.harvestReady ? "Indikasi siap panen" : "Belum siap panen"}</small></div>
         <div class="photo-sensor-mini">
-          <div><span>Lebar Daun</span><strong>${record.leafWidthCm ?? "--"} cm</strong></div>
-          <div><span>Kematangan</span><strong>${record.maturity ?? "--"}%</strong></div>
+          <div><span>Tinggi Tanaman</span><strong>${record.manualHeightCm ?? "--"} cm</strong></div>
+          <div><span>Lebar Daun Aktual</span><strong>${record.manualLeafWidthCm ?? "--"} cm</strong></div>
         </div>
         <div class="photo-card-footer"><span class="cnn-card-status">Sumber: ${escapeHTML(record.source || "--")}</span></div>
       </div>`;
     grid.prepend(card);
 }
+async function getRecentGrowthRecords() {
+    try {
+        const response = await fetch(GROWTH_HISTORY_URL + "&t=" + Date.now(), { cache: "no-store" });
+        if (!response.ok) return [];
+        const data = await response.json();
+        if (!data) return [];
+        return Object.entries(data)
+            .map(([id, value]) => ({ _id: id, ...(value || {}) }))
+            .filter(item => Number(item.manualHeightCm) > 0 && Number(item.manualLeafWidthCm) > 0)
+            .sort((a, b) => new Date(a.timestamp || 0) - new Date(b.timestamp || 0));
+    } catch (error) {
+        console.warn("Riwayat pengukuran perkembangan tidak terbaca:", error);
+        return [];
+    }
+}
+
+function percentChange(current, previous) {
+    if (!(Number(previous) > 0)) return 0;
+    return ((Number(current) - Number(previous)) / Number(previous)) * 100;
+}
+
+function evaluateGrowth(manualHeightCm, manualLeafWidthCm, recentRecords) {
+    const previous = recentRecords.length ? recentRecords[recentRecords.length - 1] : null;
+    const beforePrevious = recentRecords.length > 1 ? recentRecords[recentRecords.length - 2] : null;
+
+    if (!previous) {
+        return {
+            phase: "PEMBENTUKAN (data dasar)",
+            phaseReason: "Belum ada pengukuran sebelumnya. Data ini disimpan sebagai titik awal perkembangan.",
+            harvestAssessment: "Belum dapat dinilai; diperlukan pengamatan dan kriteria panen yang tervalidasi.",
+            comparisonAvailable: false,
+            heightDeltaPct: 0,
+            widthDeltaPct: 0,
+            consecutiveGrowth: 0
+        };
+    }
+
+    const heightDeltaPct = percentChange(manualHeightCm, previous.manualHeightCm);
+    const widthDeltaPct = percentChange(manualLeafWidthCm, previous.manualLeafWidthCm);
+    const currentGrowth = heightDeltaPct >= 3 && widthDeltaPct >= 3;
+
+    let previousGrowth = false;
+    if (beforePrevious) {
+        const priorHeightDelta = percentChange(previous.manualHeightCm, beforePrevious.manualHeightCm);
+        const priorWidthDelta = percentChange(previous.manualLeafWidthCm, beforePrevious.manualLeafWidthCm);
+        previousGrowth = priorHeightDelta >= 3 && priorWidthDelta >= 3;
+    }
+
+    let phase, phaseReason;
+    if (currentGrowth && previousGrowth) {
+        phase = "VEGETATIF (indikasi perkembangan berkelanjutan)";
+        phaseReason = "Tinggi tanaman dan lebar daun meningkat minimal 3% pada dua interval pengamatan berturut-turut. Ini adalah aturan indikatif yang perlu divalidasi dengan observasi biologis.";
+    } else if (currentGrowth) {
+        phase = "Perkembangan meningkat (pantau menuju VEGETATIF)";
+        phaseReason = "Tinggi tanaman dan lebar daun meningkat minimal 3% dibanding pengukuran sebelumnya. Diperlukan pengamatan berikutnya untuk memastikan tren berkelanjutan.";
+    } else if (heightDeltaPct < -3 || widthDeltaPct < -3) {
+        phase = "Perlu pemeriksaan pengukuran";
+        phaseReason = "Salah satu ukuran menurun lebih dari 3%. Periksa kembali posisi pengukuran, orientasi daun, dan kondisi tanaman.";
+    } else {
+        phase = "PEMBENTUKAN / perkembangan belum terkonfirmasi";
+        phaseReason = "Perubahan ukuran belum menunjukkan kenaikan tinggi dan lebar daun secara bersamaan. Lanjutkan pengamatan dengan cara ukur yang konsisten.";
+    }
+
+    return {
+        phase,
+        phaseReason,
+        harvestAssessment: "Belum dapat dipastikan. Sistem belum memiliki contoh berlabel SIAP_PANEN dan kriteria ukuran panen yang tervalidasi.",
+        comparisonAvailable: true,
+        heightDeltaPct,
+        widthDeltaPct,
+        consecutiveGrowth: currentGrowth && previousGrowth ? 2 : (currentGrowth ? 1 : 0),
+        previousHeightCm: Number(previous.manualHeightCm),
+        previousLeafWidthCm: Number(previous.manualLeafWidthCm),
+        previousTimestamp: previous.timestamp || null
+    };
+}
+
 async function saveCNNHistory(result, imageData, source) {
     await loadCurrentSensor();
     const record = {
@@ -246,12 +325,15 @@ async function saveCNNHistory(result, imageData, source) {
         confidence: result.confidence, analysisType: "estimasi_pengolahan_citra",
         analysisStatus: "Berhasil", leafWidthPixels: result.leafWidthPixels,
         leafWidthCm: result.leafWidthCm, leafHeightPixels: result.leafHeightPixels,
-        leafAreaRatio: result.leafAreaRatio, maturity: result.maturity,
+        leafAreaRatio: result.leafAreaRatio, maturity: null,
+        manualHeightCm: result.manualHeightCm, manualLeafWidthCm: result.manualLeafWidthCm,
+        growth: result.growth, phaseReason: result.phaseReason,
+        harvestAssessment: result.harvestAssessment,
         harvestReady: result.harvestReady, greenPct: result.greenPct,
         yellowPct: result.yellowPct, brownPct: result.brownPct, darkPct: result.darkPct,
         diseaseFindings: result.diseaseFindings,
         temperature: latestSensorData.temperature, humidity: latestSensorData.humidity,
-        soil: latestSensorData.soil
+        soil: latestSensorData.soil, pump: latestSensorData.pump
     };
     const response = await fetch(CNN_HISTORY_URL, {
         method: "POST", headers: { "Content-Type": "application/json" },
@@ -264,16 +346,56 @@ async function saveCNNHistory(result, imageData, source) {
 }
 async function analyzeAndSave(dataUrl, source) {
     const resultBox = el("cnnAnalysisResult");
-    if (resultBox) resultBox.innerHTML = `<div class="empty-photo"><i class="fa-solid fa-spinner fa-spin"></i><p>Menganalisis gambar...</p><span>Segmentasi warna, pengukuran daun, dan estimasi kematangan.</span></div>`;
+    if (resultBox) resultBox.innerHTML = `<div class="empty-photo"><i class="fa-solid fa-spinner fa-spin"></i><p>Menganalisis gambar...</p><span>Menganalisis citra dan membandingkan pengukuran dengan riwayat sebelumnya.</span></div>`;
     try {
+        const heightInput = (el("manualPlantHeight")?.value || "").trim();
+        const widthInput = (el("manualLeafWidth")?.value || "").trim();
+        const hasHeight = heightInput !== "";
+        const hasWidth = widthInput !== "";
+        if (hasHeight !== hasWidth) {
+            throw new Error("Pengukuran manual bersifat opsional. Jika ingin menggunakannya, isi kedua kolom tinggi dan lebar daun; jika tidak, biarkan keduanya kosong.");
+        }
+        const manualHeightCm = hasHeight ? Number(heightInput) : null;
+        const manualLeafWidthCm = hasWidth ? Number(widthInput) : null;
+        if (hasHeight && (!(manualHeightCm > 0) || !(manualLeafWidthCm > 0))) {
+            throw new Error("Nilai tinggi dan lebar daun harus lebih besar dari 0.");
+        }
+
         const result = await analyzeImage(dataUrl);
+        let growth;
+        if (hasHeight && hasWidth) {
+            const recentRecords = await getRecentGrowthRecords();
+            growth = evaluateGrowth(manualHeightCm, manualLeafWidthCm, recentRecords);
+        } else {
+            growth = {
+                skipped: true,
+                comparisonAvailable: false,
+                heightDeltaPct: null,
+                widthDeltaPct: null,
+                consecutiveGrowth: 0,
+                phase: "Belum dievaluasi (pengukuran manual dilewati)",
+                phaseReason: "Pengukuran tinggi dan lebar daun tidak diisi. Analisis citra tetap dilakukan, tetapi evaluasi perkembangan antar-pengamatan dilewati.",
+                harvestAssessment: "Belum dapat dipastikan; pengukuran manual dan kriteria panen tervalidasi belum tersedia."
+            };
+        }
+
+        result.manualHeightCm = manualHeightCm;
+        result.manualLeafWidthCm = manualLeafWidthCm;
+        result.growth = growth;
+        result.phase = growth.phase;
+        result.phaseReason = growth.phaseReason;
+        result.harvestAssessment = growth.harvestAssessment;
+        result.harvestReady = false;
+        result.maturity = null;
+        result.classScores = null;
+
         const compressed = await compressImage(dataUrl);
         renderAnalysis(result, compressed, source);
         const record = await saveCNNHistory(result, compressed, source);
         renderPhotoCard(record);
         if (el("cnnUploadResult")) {
             el("cnnUploadResult").style.display = "block";
-            el("cnnUploadResult").textContent = "Analisis berhasil disimpan ke Firebase.";
+            el("cnnUploadResult").textContent = "Analisis dan pengukuran perkembangan berhasil disimpan ke Firebase.";
         }
     } catch (error) {
         console.error(error);
