@@ -427,17 +427,16 @@ async function loadCNNHistory() {
                             item.timestamp
                         );
 
+                    // Mendukung dua format data: struktur lama (item.cnn.*)
+                    // dan format datar yang disimpan oleh halaman cnn.js.
+                    const cnnData = item.cnn || item;
                     const prediction =
-                        item.cnn?.prediction ||
+                        cnnData.prediction || cnnData.phase ||
                         "Belum dianalisis";
 
                     const status =
-                        item.cnn?.status ||
-                        (
-                            item.cnn?.prediction
-                                ? "Selesai"
-                                : "Menunggu model"
-                        );
+                        cnnData.status || cnnData.analysisStatus ||
+                        (cnnData.prediction || cnnData.phase ? "Selesai" : "Menunggu model");
 
                     const source =
                         item.source === "esp32cam"
@@ -445,7 +444,7 @@ async function loadCNNHistory() {
                             : "Upload";
 
                     const statusClass =
-                        item.cnn?.prediction
+                        (cnnData.prediction || cnnData.phase)
                             ? "cnn-status-done"
                             : "cnn-status-waiting";
 
@@ -472,7 +471,7 @@ async function loadCNNHistory() {
 
                             <td>
                                 ${confidenceText(
-                                    item.cnn?.confidence
+                                    cnnData.confidence
                                 )}
                             </td>
 
@@ -561,6 +560,11 @@ function openCNNDetail(id) {
         return;
     }
 
+    // Riwayat baru dari cnn.js menyimpan properti secara datar,
+    // sedangkan riwayat lama dapat memakai objek cnn dan sensor.
+    const cnnData = item.cnn || item;
+    const sensorData = item.sensor || item;
+
     selectedCNNHistoryId =
         item.id;
 
@@ -602,7 +606,7 @@ function openCNNDetail(id) {
 
     if (title) {
         title.textContent =
-            item.cnn?.prediction
+            (cnnData.prediction || cnnData.phase)
                 ? "Detail Analisis CNN"
                 : "Detail Foto Tanaman";
     }
@@ -614,20 +618,16 @@ function openCNNDetail(id) {
 
     setText(
         "cnnDetailPrediction",
-        item.cnn?.prediction ||
+        cnnData.prediction || cnnData.phase ||
         "Belum dianalisis"
     );
 
     setText(
         "cnnDetailConfidence",
-        item.cnn?.maturityPercent !== null &&
-        item.cnn?.maturityPercent !== undefined
-            ? "Tingkat kematangan: " +
-              Number(
-                  item.cnn.maturityPercent
-              ).toFixed(1) +
-              "%"
-            : "Tingkat kematangan: --"
+        cnnData.maturityPercent !== null &&
+        cnnData.maturityPercent !== undefined
+            ? "Tingkat kematangan: " + Number(cnnData.maturityPercent).toFixed(1) + "%"
+            : "Tingkat kematangan: belum tersedia"
     );
 
     setText(
@@ -639,18 +639,14 @@ function openCNNDetail(id) {
 
     setText(
         "cnnDetailAnalysisStatus",
-        item.cnn?.status ||
-        (
-            item.cnn?.prediction
-                ? "Selesai"
-                : "Menunggu model CNN"
-        )
+        cnnData.status || cnnData.analysisStatus ||
+        ((cnnData.prediction || cnnData.phase) ? "Selesai" : "Menunggu model CNN")
     );
 
     setText(
         "cnnDetailLeafWidth",
         formatMeasurement(
-            item.cnn?.leafWidthCm,
+            cnnData.leafWidthCm,
             "cm"
         )
     );
@@ -658,7 +654,7 @@ function openCNNDetail(id) {
     setText(
         "cnnDetailLeafArea",
         formatMeasurement(
-            item.cnn?.leafAreaRatio,
+            cnnData.leafAreaRatio,
             "%"
         )
     );
@@ -666,7 +662,7 @@ function openCNNDetail(id) {
     setText(
         "cnnDetailMaturity",
         formatMeasurement(
-            item.cnn?.maturityPercent,
+            cnnData.maturityPercent ?? cnnData.maturity,
             "%"
         )
     );
@@ -679,7 +675,7 @@ function openCNNDetail(id) {
     setText(
         "cnnDetailTemperature",
         formatMeasurement(
-            item.sensor?.temperature,
+            sensorData.temperature,
             "°C"
         )
     );
@@ -687,7 +683,7 @@ function openCNNDetail(id) {
     setText(
         "cnnDetailHumidity",
         formatMeasurement(
-            item.sensor?.humidity,
+            sensorData.humidity,
             "%"
         )
     );
@@ -695,7 +691,7 @@ function openCNNDetail(id) {
     setText(
         "cnnDetailSoil",
         formatMeasurement(
-            item.sensor?.soil,
+            sensorData.soil,
             "%"
         )
     );
@@ -703,58 +699,51 @@ function openCNNDetail(id) {
     setText(
         "cnnDetailPump",
         normalizePump(
-            item.sensor?.pump
+            sensorData.pump
         )
             ? "ON"
             : "OFF"
     );
 
 
-    // Data tambahan dari model CNN
-    const extra =
-        document.getElementById(
-            "cnnDetailExtra"
-        );
-
+    // Informasi analisis disimpan datar oleh cnn.js; tampilkan seluruhnya di Detail.
+    const extra = document.getElementById("cnnDetailExtra");
     if (extra) {
-
-        const measurements =
-            item.cnn?.measurements ||
-            {};
-
-        const entries =
-            Object.entries(
-                measurements
-            );
-
-        extra.innerHTML =
-            entries.length
-                ? `
-                    <h3>Hasil Pengukuran Tambahan</h3>
-                    <div class="cnn-extra-grid">
-                        ${
-                            entries.map(
-                                ([key, value]) => `
-                                    <div>
-                                        <span>
-                                            ${escapeHTML(
-                                                key
-                                            )}
-                                        </span>
-                                        <strong>
-                                            ${escapeHTML(
-                                                value
-                                            )}
-                                        </strong>
-                                    </div>
-                                `
-                            ).join("")
-                        }
-                    </div>
-                `
-                : "";
+        const growth = cnnData.growth || {};
+        const fmt = (value, unit = "") =>
+            value === null || value === undefined || value === "" || !Number.isFinite(Number(value))
+                ? "Tidak diisi / tidak tersedia"
+                : `${Number(value).toFixed(2)} ${unit}`.trim();
+        const growthComparison = growth.skipped
+            ? "Dilewati (pengukuran manual opsional tidak diisi)"
+            : growth.comparisonAvailable
+                ? `Tinggi ${Number(growth.heightDeltaPct).toFixed(1)}%; lebar daun ${Number(growth.widthDeltaPct).toFixed(1)}% dibanding pengamatan sebelumnya`
+                : (growth.phaseReason || "Belum ada data pembanding");
+        const details = [
+            ["Tinggi tanaman aktual", fmt(cnnData.manualHeightCm, "cm")],
+            ["Lebar daun aktual", fmt(cnnData.manualLeafWidthCm, "cm")],
+            ["Lebar area daun pada foto", fmt(cnnData.leafWidthPixels, "piksel")],
+            ["Tinggi area daun pada foto", fmt(cnnData.leafHeightPixels, "piksel")],
+            ["Perbandingan pertumbuhan", growthComparison],
+            ["Alasan evaluasi", cnnData.phaseReason || growth.phaseReason || "Tidak tersedia"],
+            ["Status kesiapan panen", cnnData.harvestAssessment || "Belum dapat dipastikan"],
+            ["Mode analisis", cnnData.mode || cnnData.analysisType || "Tidak tersedia"]
+        ];
+        const diseases = Array.isArray(cnnData.diseaseFindings) ? cnnData.diseaseFindings : [];
+        extra.innerHTML = `
+            <h3>Informasi Hasil Analisis</h3>
+            <div class="cnn-extra-grid">
+                ${details.map(([label, value]) => `
+                    <div><span>${escapeHTML(label)}</span><strong>${escapeHTML(value)}</strong></div>
+                `).join("")}
+            </div>
+            ${diseases.length ? `
+                <h3 style="margin-top:16px;">Indikasi Visual Daun</h3>
+                <div class="cnn-extra-grid">
+                    ${diseases.map(d => `<div><span>${escapeHTML(d.name || "Indikasi")}</span><strong>${escapeHTML(d.note || `${d.pct ?? "--"}% area • ${d.level || "--"}`)}</strong></div>`).join("")}
+                </div>` : ""}
+        `;
     }
-
 
     const analyzeButton =
         document.getElementById(
@@ -764,7 +753,7 @@ function openCNNDetail(id) {
     if (analyzeButton) {
 
         analyzeButton.style.display =
-            item.cnn?.prediction
+            (cnnData.prediction || cnnData.phase)
                 ? "none"
                 : "inline-flex";
 
